@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Env and local tooling
+.env
+.env.*
+!.env.example
+.claude/
+.vscode/
+.idea/
+
+# The assessment brief is Spotter's document; it stays out of the repo.
+fs-assessment-spotter.pdf

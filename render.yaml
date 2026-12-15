@@ -1,0 +1,26 @@
+# Render Blueprint for the Django API. Create it from the Render dashboard:
+# New > Blueprint > pick this repository.
+services:
+  - type: web
+    name: stormpilot-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # One worker shares the in-memory forecast cache; threads serve requests
+    # in parallel while they wait on the routing and weather APIs.
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      # Any Vercel deployment of the frontend may call the API.
+      - key: CORS_ALLOWED_ORIGIN_REGEXES
+        value: ^https://[a-z0-9-]+\.vercel\.app$
+      # Optional: a Stadia Maps key for a faster, rate-limit-free router.
+      - key: STADIA_API_KEY
+        sync: false
