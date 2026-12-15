@@ -157,9 +157,10 @@ export function MapView({ plan, fitRoutes, selectedRoute, hour, departOffsetH, h
       getText: (d) => d.text,
       getSize: (d) => (d.i === selectedRoute ? 13 : 11.5),
       getColor: (d) => [...ROUTE_COLOR[d.i], d.i === selectedRoute ? 255 : 200] as [number, number, number, number],
-      getPixelOffset: [0, -34],
+      // Alternate above/below the line so labels of nearby routes do not stack.
+      getPixelOffset: (d) => [0, d.i % 2 ? 30 : -30],
       getTextAnchor: 'middle',
-      getAlignmentBaseline: 'bottom',
+      getAlignmentBaseline: (d) => (d.i % 2 ? 'top' : 'bottom'),
       background: true,
       getBackgroundColor: [11, 20, 27, 225],
       backgroundPadding: [7, 5],
