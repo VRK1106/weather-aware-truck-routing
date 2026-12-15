@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Plan } from '../lib/types'
 import { LEVELS, LEVEL_COLOR, LEVEL_LABEL, ROUTE_COLOR, fmtHours, fmtMi, rgb } from '../lib/format'
 
@@ -7,7 +8,7 @@ interface Props {
   onSelect: (route: number) => void
 }
 
-export function RouteCards({ plan, selected, onSelect }: Props) {
+function RouteCardsPanel({ plan, selected, onSelect }: Props) {
   const best = plan.recommendation.route
   return (
     <div className="route-cards">
@@ -57,3 +58,6 @@ export function RouteCards({ plan, selected, onSelect }: Props) {
     </div>
   )
 }
+
+// Re-renders only when the plan or selection changes, not on every slider frame.
+export const RouteCards = memo(RouteCardsPanel)

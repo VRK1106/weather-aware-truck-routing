@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { DodgerCell, Plan } from '../lib/types'
 import { LEVEL_COLOR, LEVEL_LABEL, ROUTE_COLOR, fmtHours, fmtTime, rgb, routeLetter } from '../lib/format'
 
@@ -27,7 +28,7 @@ function cellTitle(plan: Plan, ri: number, c: DodgerCell): string {
  * ranked with the same rules as the route recommendation. Clicking a cell
  * previews that departure: the trucks on the map start later.
  */
-export function StormDodger({ plan, pick, onPick }: Props) {
+function StormDodgerPanel({ plan, pick, onPick }: Props) {
   const { grid, best, reason, hours } = plan.dodger
   const shown = pick ?? best
   const cell = grid[shown.route][shown.offset_h]
@@ -86,3 +87,6 @@ export function StormDodger({ plan, pick, onPick }: Props) {
     </section>
   )
 }
+
+// Re-renders only when the plan or selection changes, not on every slider frame.
+export const StormDodger = memo(StormDodgerPanel)

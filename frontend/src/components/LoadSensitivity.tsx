@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Plan } from '../lib/types'
 import { LEVEL_LABEL, ROUTE_COLOR, levelColor, rgb, routeLetter } from '../lib/format'
 
@@ -6,7 +7,7 @@ import { LEVEL_LABEL, ROUTE_COLOR, levelColor, rgb, routeLetter } from '../lib/f
  * describe every possible weight. Shows how the answer would change if
  * the truck were lighter or heavier.
  */
-export function LoadSensitivity({ plan }: { plan: Plan }) {
+function LoadSensitivityPanel({ plan }: { plan: Plan }) {
   return (
     <section className="load">
       <h2>Load what-if</h2>
@@ -44,3 +45,6 @@ export function LoadSensitivity({ plan }: { plan: Plan }) {
     </section>
   )
 }
+
+// Re-renders only when the plan or selection changes, not on every slider frame.
+export const LoadSensitivity = memo(LoadSensitivityPanel)

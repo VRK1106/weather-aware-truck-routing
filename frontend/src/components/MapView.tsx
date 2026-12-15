@@ -5,7 +5,7 @@ import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/laye
 import { HeatmapLayer } from '@deck.gl/aggregation-layers'
 import type { PickingInfo } from '@deck.gl/core'
 import type { Checkpoint, Plan } from '../lib/types'
-import { LEVEL_COLOR, ROUTE_COLOR, levelColor, routeLetter } from '../lib/format'
+import { LEVEL_COLOR, ROUTE_COLOR, fmtHours, fmtTime, levelColor, routeLetter } from '../lib/format'
 import { blendFrames, positionAt } from '../lib/timeline'
 import { CheckpointTooltip } from './CheckpointTooltip'
 
@@ -138,7 +138,41 @@ export function MapView({ plan, fitRoutes, selectedRoute, hour, departOffsetH, h
       stroked: true,
       lineWidthMinPixels: 2.5,
     })
-    return [paths, checkpoints, ends]
+    // Route summaries on the map, spread along the routes so they do not stack.
+    const summaries = plan.routes.map((r, i) => {
+      const cp = r.checkpoints[Math.floor((r.checkpoints.length - 1) * (0.3 + 0.2 * i))]
+      const s = r.summary
+      const risk = s.no_travel_mi > 0 ? `No Travel ${Math.round(s.no_travel_mi)} mi` : `Severe ${Math.round(s.severe_mi)} mi · High ${Math.round(s.high_mi)} mi`
+      const arrive = fmtTime(r.checkpoints[r.checkpoints.length - 1].eta_ts)
+      return {
+        i,
+        pos: [cp.lon, cp.lat] as [number, number],
+        text: `${r.name}${i === plan.recommendation.route ? ' ★' : ''}\n${Math.round(s.distance_mi)} mi · ${fmtHours(s.duration_h)} · arrive ${arrive}\n${risk}`,
+      }
+    })
+    const labels = new TextLayer<(typeof summaries)[number]>({
+      id: 'route-summaries',
+      data: summaries,
+      getPosition: (d) => d.pos,
+      getText: (d) => d.text,
+      getSize: (d) => (d.i === selectedRoute ? 13 : 11.5),
+      getColor: (d) => [...ROUTE_COLOR[d.i], d.i === selectedRoute ? 255 : 200] as [number, number, number, number],
+      getPixelOffset: [0, -34],
+      getTextAnchor: 'middle',
+      getAlignmentBaseline: 'bottom',
+      background: true,
+      getBackgroundColor: [11, 20, 27, 225],
+      backgroundPadding: [7, 5],
+      getBorderColor: (d) => [...ROUTE_COLOR[d.i], d.i === selectedRoute ? 255 : 90] as [number, number, number, number],
+      getBorderWidth: 1,
+      lineHeight: 1.35,
+      fontFamily: 'Inter, system-ui, sans-serif',
+      characterSet: 'auto',
+      pickable: true,
+      onClick: (info: PickingInfo<(typeof summaries)[number]>) => info.object && onSelectRoute(info.object.i),
+      updateTriggers: { getSize: selectedRoute, getColor: selectedRoute, getBorderColor: selectedRoute },
+    })
+    return [paths, checkpoints, ends, labels]
   }, [plan, selectedRoute, hovered, onHover, onSelectRoute])
 
   // Time-dependent layers: the heatmap and the moving trucks. The forecast
