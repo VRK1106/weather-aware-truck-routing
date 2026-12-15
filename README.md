@@ -2,9 +2,11 @@
 
 StormPilot helps a truck driver pick the safest route. It compares three truck routes and checks the forecast at the hour the truck reaches each point on each route. The weather is scored against the risk and load rules, and the app recommends the route with the least dangerous driving.
 
-- **Live app:** _add the Vercel URL here_
-- **API:** _add the Render URL here_ (`/api/health` answers `{"status": "ok"}`)
+- **Live app:** https://stormpilot.onrender.com
+- **API:** https://stormpilot-api.onrender.com (`/api/health` answers `{"status": "ok"}`)
 - **Walkthrough:** _add the Loom link here_
+
+The API runs on Render's free plan, which sleeps after 15 minutes without traffic. The first plan after a quiet period can take 30–60 seconds while it wakes, and the app says so while it waits.
 
 Built with React + TypeScript (Vite, MapLibre, deck.gl) and Django + Django REST Framework.
 
@@ -16,7 +18,7 @@ The app returns:
 
 1. **Three truck routes** from the Valhalla router, using its truck profile with the load weight.
 2. **Checkpoints** every 10, 25 or 50 miles along each route. Each one has an ETA based on the router's own time for each road section, so slow city streets and fast interstates both count correctly.
-3. **Weather at each checkpoint's ETA**, taken from Open-Meteo hourly forecasts: sustained wind, gusts, rain, and snowfall.
+3. **Weather at each checkpoint's ETA**, taken from Open-Meteo hourly forecasts: sustained wind, gusts, rain, and snowfall. Forecasts are fetched on a grid along the trip, and each checkpoint's weather is interpolated from the four grid points around it at its own ETA.
 4. **A risk level for each checkpoint** from the rules in the brief, including the load-weight rules.
 5. **A recommendation** that follows the brief's order of preference, with a one-line reason saying which rule decided it.
 6. **A map** with every route, colored checkpoints, ETAs and route summaries.
@@ -42,6 +44,7 @@ The thresholds come from the brief. The table has shared edges and a few open qu
 | Rain | Open-Meteo's `rain` + `showers`. | Open-Meteo reports showers separately from rain. |
 | Rate per hour | The forecast's hourly total for the hour containing the ETA. | Open-Meteo reports each hour's total at the end of that hour. Wind uses the nearest hour. |
 | Checkpoint level | The worst of wind (after the load rules), rain and snow. | |
+| Checkpoint location | Weather is interpolated (bilinear) from the corridor grid, 0.25° or about 17 mi, coarser on very long trips, at the checkpoint's own ETA. | Same scale as the global forecast models. It keeps one plan to a few hundred forecast locations, within Open-Meteo's free limits. |
 | "Severe miles" | Each checkpoint stands for the road from halfway back to the previous checkpoint to halfway on to the next. These lengths add up to the route length exactly. | |
 | "Average risk" | Low = 0, Moderate = 1, High = 2, Severe = 3, No Travel = 4, averaged and weighted by miles. | |
 | No Travel in the ranking | Ranked before Severe miles: fewest No Travel miles first. | The brief's list leaves it out, but No Travel is worse than Severe. Routes with No Travel are flagged. |
@@ -76,13 +79,13 @@ all run on that response; nothing else is fetched.
 
 **One request, then everything runs in the browser.** `/api/plan` does all the network work once: one routing pass and one batched weather pass. It returns the routes, checkpoints, the 3 × 24 departure grid with per-checkpoint levels, the load brackets, and 49 hourly heatmap frames for the corridor grid. The slider, Storm Dodger and load table only read that data, so moving the slider never waits on the network.
 
-**Smooth heatmap.** The corridor is a grid of cells (0.25° or larger for long trips) around every route, capped at 360 cells. Each frame stores a continuous risk index (0–4) for each cell. The slider blends the two nearest hourly frames, and deck.gl's GPU `HeatmapLayer` (mean aggregation) draws them. Each slider move costs about 7.5 ms of JavaScript in local testing, inside a 60 fps frame. The blur radius follows the zoom level so cells blend at every scale.
+**Smooth heatmap.** The corridor is a grid of cells (0.25° or larger for long trips) around every route, capped at 200 cells. The same grid feeds the checkpoints. Each frame stores a continuous risk index (0–4) for each cell. The slider blends the two nearest hourly frames, and deck.gl's GPU `HeatmapLayer` (mean aggregation) draws them. Each slider move costs about 7.5 ms of JavaScript in local testing, inside a 60 fps frame. The blur radius follows the zoom level so cells blend at every scale.
 
 **Always three routes.** Valhalla often returns fewer than two alternatives, especially on short trips. Missing ones are built by routing through a detour point to the left and to the right of the main route's midpoint. Near-copies (90% or more of the path shared) are dropped, and so are detours more than 60% slower than the main route. If only one or two distinct routes really exist, the app says so.
 
 **Free external APIs, kept within their limits.**
-- Forecast points are rounded to a 0.05° grid so overlapping routes share them.
-- Up to 100 locations go in one Open-Meteo request, and responses are cached for the current hour.
+- Open-Meteo's free tier counts every location as a call (600 a minute, 10,000 a day). So weather is fetched only on the corridor grid, at most 200 points per plan, never once per checkpoint.
+- Up to 100 locations go in one request, and each grid point's forecast is cached for the current hour, so repeating a nearby trip costs nothing.
 - Plans are limited to 20 per minute per IP.
 - Place search uses Photon (OpenStreetMap) through the backend, with results cached.
 
@@ -125,7 +128,7 @@ backend/
     planner.py       builds the full plan response
     geocoding.py     Photon place search
     views.py, serializers.py, urls.py
-    tests/           71 tests: rules, geometry, weather lookup, planner, API
+    tests/           72 tests: rules, geometry, weather lookup, planner, API
   scripts/smoke_plan.py   live end-to-end check against the real APIs
 frontend/
   src/components/    MapView, TimeSlider, RiskStrip, StormDodger, LoadSensitivity, ...
@@ -154,21 +157,23 @@ npm run dev
 Tests:
 
 ```bash
-cd backend && python -m pytest          # 71 tests
+cd backend && python -m pytest          # 72 tests
 cd frontend && npm test && npm run lint && npm run build
 python backend/scripts/smoke_plan.py    # optional: live run against the real APIs
 ```
 
 ## Deploy
 
-**API on Render.**
-1. In Render, choose New → Blueprint and select this repository. `render.yaml` creates the `stormpilot-api` web service.
-2. Render generates `DJANGO_SECRET_KEY` automatically. `CORS_ALLOWED_ORIGIN_REGEXES` already allows any `*.vercel.app` frontend.
-3. Optional: set `STADIA_API_KEY` to use Stadia Maps' hosted Valhalla instead of the public server.
+**Render (API and frontend).** In Render, choose New → Blueprint and select this repository. `render.yaml` creates:
+- `stormpilot-api`, the Django web service. Render generates `DJANGO_SECRET_KEY`.
+- `stormpilot`, the frontend as a static site built with `VITE_API_BASE` pointing at the API.
 
-**Frontend on Vercel.**
+Optional: set `STADIA_API_KEY` on the API to use Stadia Maps' hosted Valhalla instead of the public server.
+
+**Frontend on Vercel (alternative).**
 1. Import the repository and set Root Directory to `frontend`. The Vite preset is detected.
-2. Set the environment variable `VITE_API_BASE` to the Render URL, for example `https://stormpilot-api.onrender.com`.
+2. Set `VITE_API_BASE` to the API URL. The API already accepts requests from any `*.vercel.app` origin.
+3. New Vercel projects have Deployment Protection (Vercel Authentication) on, so visitors see a Vercel login page. To make the site public, turn it off under Project → Settings → Deployment Protection.
 
 Environment variables (API):
 
@@ -185,6 +190,6 @@ Environment variables (API):
 ## Limitations
 
 - **Driver hours of service are not modeled.** ETAs assume continuous driving, so on trips over 11 hours, real arrival times are later than shown and the weather is sampled at those earlier times. Adding the 30-minute and 10-hour breaks to the timed line would be the next improvement.
-- **Public services.** The default router (FOSSGIS Valhalla) and Open-Meteo are free, shared services. Under heavy load, plans can be slower or hit rate limits; the app reports this. A Stadia key or a paid Open-Meteo plan removes the limits.
+- **Public services.** The default router (FOSSGIS Valhalla) and Open-Meteo are free, shared services. A plan uses up to 200 Open-Meteo locations, so many new trips in the same minute can hit Open-Meteo's per-minute limit. The app then shows "try again in a minute". A Stadia key and a paid Open-Meteo plan remove these limits.
 - **The forecast is a forecast.** Each checkpoint uses one model run, not an ensemble, so confidence is not shown. The free Render plan also sleeps when idle: the first request after a quiet period takes about 30–60 s, and the UI says so while it waits.
 - **Truck restrictions.** Valhalla's truck profile uses the gross weight. Height, axle load and hazmat restrictions use its defaults.

@@ -9,7 +9,7 @@ from django.test import Client
 from planner import planner as planner_mod
 from planner.geo import Maneuver, TimedLine
 from planner.routing import Route, RoutingError
-from planner.weather import HOUR_S, HourlySeries, grid_key
+from planner.weather import HOUR_S, HourlySeries, point_key
 
 NOW = int(time.time() // HOUR_S * HOUR_S)
 HOURS = 120
@@ -42,7 +42,7 @@ def fake_world(monkeypatch):
     def forecasts(points, until):
         out = {}
         for p in points:
-            k = grid_key(p)
+            k = point_key(p)
             out[k] = _series(storm=(0, 6, 50.0)) if abs(p[1] + 100.0) < 0.2 else _series()
         return out
 
@@ -100,7 +100,7 @@ def test_dodger_prefers_waiting_when_every_route_is_stormy(monkeypatch):
     monkeypatch.setattr(planner_mod, "get_routes", lambda o, d, w: routes)
     monkeypatch.setattr(
         planner_mod, "get_forecasts",
-        lambda points, until: {grid_key(p): _series(storm=(0, 3, 60.0)) for p in points},
+        lambda points, until: {point_key(p): _series(storm=(0, 3, 60.0)) for p in points},
     )
     plan = planner_mod.build_plan(_req())
     assert plan["dodger"]["best"]["offset_h"] >= 3

@@ -35,13 +35,13 @@ from .risk import (
     summarize,
 )
 from .routing import Route, get_routes
-from .weather import HOUR_S, HourlySeries, get_forecasts, grid_key
+from .weather import HOUR_S, WeatherField, cell_centre, get_forecasts
 
 ROUTE_NAMES = ("Route A", "Route B", "Route C")
 HEATMAP_HOURS = 48
 DODGER_HOURS = 24
 MAX_DRAW_POINTS = 700
-MAX_CORRIDOR_CELLS = 360
+MAX_CORRIDOR_CELLS = 200
 
 LOAD_BRACKETS = (
     {"label": "up to 30,000 lb", "weight_lb": LOAD_NO_TRAVEL_LB},
@@ -66,32 +66,28 @@ class TripRequest:
 # ---------------------------------------------------------------------------
 
 
-Forecasts = dict[LatLon, HourlySeries]
-
-
-def _risk_at(forecasts: Forecasts, point: LatLon, ts: float, weight_lb: float):
-    series = forecasts.get(grid_key(point))
-    weather = series.at(ts) if series else None
+def _risk_at(field: WeatherField, point: LatLon, ts: float, weight_lb: float):
+    weather = field.at(point, ts)
     if weather is None:
         return None, None
     return weather, score_weather(weather, weight_lb)
 
 
 def _score_route(
-    route: Route, cps: list[Checkpoint], forecasts: Forecasts, depart_ts: float, weight_lb: float
+    route: Route, cps: list[Checkpoint], field: WeatherField, depart_ts: float, weight_lb: float
 ) -> tuple[RouteSummary, list[tuple[Checkpoint, object, CheckpointRisk | None]]]:
     scored = []
     segments = []
     for cp in cps:
-        weather, risk = _risk_at(forecasts, cp.point, depart_ts + cp.drive_s, weight_lb)
+        weather, risk = _risk_at(field, cp.point, depart_ts + cp.drive_s, weight_lb)
         scored.append((cp, weather, risk))
         segments.append(ScoredSegment(cp.covers_mi, risk.level if risk else None))
     summary = summarize(segments, route.length_mi, route.duration_s / HOUR_S)
     return summary, scored
 
 
-def _levels_only(cps: list[Checkpoint], forecasts: Forecasts, depart_ts: float, weight_lb: float, route: Route) -> RouteSummary:
-    return _score_route(route, cps, forecasts, depart_ts, weight_lb)[0]
+def _levels_only(cps: list[Checkpoint], field: WeatherField, depart_ts: float, weight_lb: float, route: Route) -> RouteSummary:
+    return _score_route(route, cps, field, depart_ts, weight_lb)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -102,7 +98,9 @@ def _levels_only(cps: list[Checkpoint], forecasts: Forecasts, depart_ts: float, 
 def _fmt_criterion(i: int, a: tuple, b: tuple) -> str:
     if i == 4:
         diff_min = round((b[4] - a[4]) * 60)
-        return f"{diff_min} min faster" if diff_min > 0 else "the same travel time"
+        if diff_min <= 0:
+            return "the same travel time"
+        return f"{diff_min} min faster" if diff_min < 60 else f"{diff_min // 60} h {diff_min % 60:02d} min faster"
     if i == 3:
         return f"lower average risk ({a[3]:.2f} vs {b[3]:.2f} on a 0-4 scale)"
     return f"fewer {RANK_CRITERIA[i]} ({a[i]:g} vs {b[i]:g})"
@@ -132,10 +130,12 @@ def explain_choice(best_name: str, best_key: tuple, others: list[tuple[str, tupl
 def corridor_cells(lines: list[TimedLine]) -> tuple[list[LatLon], float]:
     """Grid cell centres covering a band around every route.
 
-    The cell size starts at 0.25 degrees and grows for long trips so the
-    grid stays under MAX_CORRIDOR_CELLS (and the weather request stays
-    small). Each route cell also takes its 8 neighbours, giving a corridor
-    roughly three cells wide.
+    The cell size starts at 0.25 degrees (about 17 miles, the scale of the
+    global forecast models) and grows for long trips so the grid stays
+    under MAX_CORRIDOR_CELLS, which bounds the weather request. Each route
+    cell also takes its 8 neighbours: the corridor is about three cells
+    wide, and every point on a route has all four cell centres around it
+    for interpolation.
     """
     size = 0.25
     while True:
@@ -151,7 +151,7 @@ def corridor_cells(lines: list[TimedLine]) -> tuple[list[LatLon], float]:
                         cells.add((ci + di, cj + dj))
                 mile += step_mi
         if len(cells) <= MAX_CORRIDOR_CELLS:
-            centres = [(round((i + 0.5) * size, 4), round((j + 0.5) * size, 4)) for i, j in sorted(cells)]
+            centres = [cell_centre(i, j, size) for i, j in sorted(cells)]
             return centres, size
         size *= 1.25
 
@@ -201,13 +201,12 @@ def build_plan(req: TripRequest) -> dict:
 
     longest_s = max(r.duration_s for r in routes)
     until = req.departure_ts + max((DODGER_HOURS - 1) * HOUR_S + longest_s, HEATMAP_HOURS * HOUR_S) + HOUR_S
-    points = [cp.point for cps in cps_by_route for cp in cps] + cells
-    forecasts = get_forecasts(points, until)
+    field = WeatherField(cell_deg, get_forecasts(cells, until))
 
     # Routes at the requested departure.
     payloads, keys = [], []
     for name, route, cps in zip(names, routes, cps_by_route):
-        summary, scored = _score_route(route, cps, forecasts, req.departure_ts, req.weight_lb)
+        summary, scored = _score_route(route, cps, field, req.departure_ts, req.weight_lb)
         payloads.append(_route_payload(name, route, summary, scored, req.departure_ts))
         keys.append(rank_key(summary))
     order = sorted(range(len(routes)), key=lambda i: keys[i])
@@ -225,7 +224,7 @@ def build_plan(req: TripRequest) -> dict:
     for ri, (route, cps) in enumerate(zip(routes, cps_by_route)):
         row = []
         for h in range(DODGER_HOURS):
-            s, scored = _score_route(route, cps, forecasts, req.departure_ts + h * HOUR_S, req.weight_lb)
+            s, scored = _score_route(route, cps, field, req.departure_ts + h * HOUR_S, req.weight_lb)
             arrival_h = h + s.duration_h
             row.append(
                 {
@@ -259,7 +258,7 @@ def build_plan(req: TripRequest) -> dict:
     sensitivity = []
     for bracket in LOAD_BRACKETS:
         summaries = [
-            _levels_only(cps, forecasts, req.departure_ts, bracket["weight_lb"], route)
+            _levels_only(cps, field, req.departure_ts, bracket["weight_lb"], route)
             for route, cps in zip(routes, cps_by_route)
         ]
         b_keys = [rank_key(s) for s in summaries]
@@ -286,7 +285,7 @@ def build_plan(req: TripRequest) -> dict:
         ts = req.departure_ts + h * HOUR_S
         frame = []
         for cell in cells:
-            _, risk = _risk_at(forecasts, cell, ts, req.weight_lb)
+            _, risk = _risk_at(field, cell, ts, req.weight_lb)
             frame.append(risk.index if risk else -1)
         frames.append(frame)
 

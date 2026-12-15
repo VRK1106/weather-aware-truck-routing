@@ -1,4 +1,4 @@
-from planner.weather import HOUR_S, HourlySeries, grid_key, hours_needed
+from planner.weather import HOUR_S, HourlySeries, WeatherField, cell_centre, hours_needed
 
 T0 = 1_800_000_000 // HOUR_S * HOUR_S
 
@@ -33,8 +33,28 @@ def test_outside_window_is_none():
     assert s.at(T0 - 2 * HOUR_S) is None
 
 
-def test_grid_key_rounds_nearby_points_together():
-    assert grid_key((39.7392, -104.9903)) == grid_key((39.7401, -104.9899))
+def _flat(wind: float, snow: float = 0.0) -> HourlySeries:
+    return HourlySeries(start_ts=T0, wind=(wind,) * 3, gust=(wind,) * 3, rain=(0.0,) * 3, snow=(snow,) * 3)
+
+
+def test_field_exact_at_cell_centre_and_blends_between():
+    s = 0.25
+    a, b = cell_centre(160, -400, s), cell_centre(160, -399, s)  # same row, adjacent columns
+    field = WeatherField(s, {a: _flat(10), b: _flat(30, snow=1.0)})
+    assert field.at(a, T0).wind_mph == 10
+    assert field.at(b, T0).wind_mph == 30
+    mid = (a[0], (a[1] + b[1]) / 2)
+    w = field.at(mid, T0)
+    assert w.wind_mph == 20 and w.snow_in_hr == 0.5
+
+
+def test_field_reweights_missing_cells_and_returns_none_outside():
+    s = 0.25
+    a = cell_centre(160, -400, s)
+    field = WeatherField(s, {a: _flat(12)})
+    # Off-centre point whose other three neighbours are missing: uses a alone.
+    assert field.at((a[0] + 0.05, a[1] + 0.05), T0).wind_mph == 12
+    assert field.at((10.0, 10.0), T0) is None
 
 
 def test_hours_needed_whole_days_and_capped():

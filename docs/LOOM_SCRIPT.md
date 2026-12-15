@@ -61,7 +61,7 @@ Before recording:
 - `backend/planner/geo.py`: ETAs from per-section router times; checkpoints whose miles add up exactly.
 - `backend/planner/planner.py`: one pass, then the recommendation, Storm Dodger, load brackets and heatmap frames.
 - `frontend/src/components/MapView.tsx`: static layers versus time-dependent layers, which is why scrubbing stays smooth.
-- Tests: `pytest` (71 backend tests, including every band edge and load rule) and `vitest`.
+- Tests: `pytest` (72 backend tests, including every band edge and load rule) and `vitest`.
 
 ## 7:15 – 7:45 · Trade-offs and next steps
 

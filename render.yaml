@@ -18,9 +18,24 @@ services:
         value: "false"
       - key: DJANGO_SECRET_KEY
         generateValue: true
-      # Any Vercel deployment of the frontend may call the API.
+      # The Render static site below, and any Vercel deployment, may call the API.
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://stormpilot.onrender.com
       - key: CORS_ALLOWED_ORIGIN_REGEXES
         value: ^https://[a-z0-9-]+\.vercel\.app$
       # Optional: a Stadia Maps key for a faster, rate-limit-free router.
       - key: STADIA_API_KEY
         sync: false
+
+  # The React frontend as a static site on Render's CDN.
+  - type: web
+    name: stormpilot
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_BASE
+        value: https://stormpilot-api.onrender.com
+      - key: NODE_VERSION
+        value: "22"

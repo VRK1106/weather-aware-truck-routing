@@ -1,8 +1,11 @@
 """Hourly forecasts from Open-Meteo, batched and cached.
 
 Open-Meteo is free, needs no key, and accepts many coordinates in one
-request. Points are rounded to a 0.05 degree grid (about 3.5 miles) so
-nearby checkpoints on overlapping routes share one forecast, and each
+request. Its free tier counts every location as a call (600 a minute,
+10,000 a day), so forecasts are fetched only on the corridor grid that
+also feeds the heatmap, and each checkpoint's weather is interpolated from
+the four grid cells around it (WeatherField). A plan costs at most a few
+hundred locations no matter how many checkpoints it has, and each grid
 point's forecast is cached for the current hour.
 
 Units: wind in mph, precipitation and snowfall in inches. Open-Meteo
@@ -29,7 +32,6 @@ from .risk import Weather
 
 log = logging.getLogger(__name__)
 
-GRID_DEG = 0.05
 BATCH_SIZE = 100
 MAX_FORECAST_HOURS = 16 * 24
 REQUEST_TIMEOUT_S = 45
@@ -41,8 +43,8 @@ class WeatherError(Exception):
     """The weather service failed."""
 
 
-def grid_key(point: LatLon, step: float = GRID_DEG) -> LatLon:
-    return (round(round(point[0] / step) * step, 4), round(round(point[1] / step) * step, 4))
+def point_key(point: LatLon) -> LatLon:
+    return (round(point[0], 4), round(point[1], 4))
 
 
 @dataclass(frozen=True)
@@ -133,13 +135,13 @@ def hours_needed(until_ts: float, now_ts: float | None = None) -> int:
 
 
 def get_forecasts(points: Iterable[LatLon], until_ts: float) -> dict[LatLon, HourlySeries]:
-    """Hourly forecasts for every point, keyed by grid_key(point).
+    """Hourly forecasts for every point, keyed by point_key(point).
 
     The window starts at the current hour and ends after until_ts.
     """
     hours = hours_needed(until_ts)
     hour_bucket = int(time.time() // HOUR_S)
-    keys = sorted({grid_key(p) for p in points})
+    keys = sorted({point_key(p) for p in points})
 
     result: dict[LatLon, HourlySeries] = {}
     missing: list[LatLon] = []
@@ -163,3 +165,46 @@ def get_forecasts(points: Iterable[LatLon], until_ts: float) -> dict[LatLon, Hou
         cache.set_many(to_cache)
     log.info("Weather: %d points, %d fetched in %d batches", len(keys), len(missing), len(batches))
     return result
+
+
+def cell_centre(i: int, j: int, cell_deg: float) -> LatLon:
+    """Centre of grid cell (i, j); the corridor grid and WeatherField share it."""
+    return (round((i + 0.5) * cell_deg, 4), round((j + 0.5) * cell_deg, 4))
+
+
+class WeatherField:
+    """Forecasts on a regular lat/lon grid, readable at any point and time.
+
+    A point's weather is the bilinear blend of the four surrounding cell
+    centres (fewer at the corridor edge, re-weighted). At a cell centre it
+    is exactly that cell's forecast.
+    """
+
+    def __init__(self, cell_deg: float, forecasts: dict[LatLon, HourlySeries]):
+        self.cell_deg = cell_deg
+        self.forecasts = forecasts
+
+    def at(self, point: LatLon, ts: float) -> Weather | None:
+        s = self.cell_deg
+        fi = point[0] / s - 0.5
+        fj = point[1] / s - 0.5
+        i0, j0 = math.floor(fi), math.floor(fj)
+        di, dj = fi - i0, fj - j0
+        total = wind = gust = rain = snow = 0.0
+        for i, wi in ((i0, 1 - di), (i0 + 1, di)):
+            for j, wj in ((j0, 1 - dj), (j0 + 1, dj)):
+                w = wi * wj
+                if w <= 1e-9:
+                    continue
+                series = self.forecasts.get(cell_centre(i, j, s))
+                reading = series.at(ts) if series else None
+                if reading is None:
+                    continue
+                total += w
+                wind += w * reading.wind_mph
+                gust += w * reading.gust_mph
+                rain += w * reading.rain_in_hr
+                snow += w * reading.snow_in_hr
+        if total <= 0:
+            return None
+        return Weather(wind_mph=wind / total, gust_mph=gust / total, rain_in_hr=rain / total, snow_in_hr=snow / total)
