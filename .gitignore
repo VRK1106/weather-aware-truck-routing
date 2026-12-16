@@ -19,3 +19,6 @@ dist/
 
 # The assessment brief is Spotter's document; it stays out of the repo.
 fs-assessment-spotter.pdf
+
+# Private narration page (has a personal name), published as an artifact instead.
+docs/loom-script.html
