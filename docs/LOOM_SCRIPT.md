@@ -1,68 +1,97 @@
 # Loom walkthrough script (target 7–8 minutes)
 
-Before recording:
+## Before you record
 
-1. Open the hosted app once, a few minutes early. The free Render API sleeps when idle, and the first plan wakes it.
-2. Pick a demo trip with real weather. Forecasts change daily, so test the example chips first:
-   - Denver → Salt Lake City and Spokane → Seattle often have mountain snow in winter.
-   - Charlotte → Wilmington had coastal rain and wind on Dec 16.
-   - You can also scan for active weather on the heatmap of a long trip, such as Dallas → Denver.
-3. Use a load around 38,000 lb, so the load table shows the 40,000 lb rule nearby.
-4. Have the GitHub repo open in a second tab at `backend/planner/risk.py`.
+1. **Wake the API.** Open https://stormpilot.onrender.com about 5 minutes early and plan any trip once. The free Render API sleeps when idle, and the first plan can take 30–60 s.
+2. **Pick a trip with weather.** Try the example chips and keep the one whose heatmap shows yellow, orange or red cells. If every route reads Severe 0 and High 0, that's fine: use the Moderate miles and the peak line, as described below.
+3. **Set the form:** load 38,000 lb, checkpoint every 25 mi, departure now.
+4. **Second tab:** the GitHub repo, open at `backend/planner/risk.py`.
+5. **Screen:** full-screen browser, zoom 100%, close other tabs and notifications.
+
+Lines in quotes are what to say. Bullets are what to do.
 
 ---
 
-## 0:00 – 0:30 · What this is
+## 0:00 – 0:30 · Intro
 
-> "This is StormPilot, a weather-aware truck router. It compares three truck routes and checks the forecast at the hour the truck reaches each checkpoint, not the weather right now. It scores that weather with the assessment's risk and load rules, and recommends the safest route."
+> "Hi, I'm [your name]. This is StormPilot, my take on the weather-aware truck routing assessment. It's a React and Django app that compares three truck routes. It checks the weather forecast at the hour the truck actually reaches each checkpoint, not the weather right now. It scores that weather with the assessment's risk and load rules, and recommends the safest route, balanced against travel time."
 
-## 0:30 – 1:30 · Plan a trip
+## 0:30 – 1:20 · Plan a trip
 
-- Type a city in Origin to show autocomplete, then use an example chip.
-- Set departure, load weight, and checkpoint spacing (10/25/50 mi).
+- Click Origin, type "Kansas" to show the suggestions, then click an example chip instead.
+- Point at departure, load weight, and the 10 / 25 / 50 mile checkpoint options.
 - Click **Plan routes**.
 
-> "One request does all the network work: truck routes from Valhalla with the load weight, then one batched Open-Meteo request for every checkpoint and the heatmap grid. Everything after this runs in the browser."
+> "When I plan, the Django API does all the network work in one request. It asks the Valhalla routing engine for truck routes using the load weight, and Valhalla usually gives alternatives. If it returns fewer than three distinct routes, I build the missing ones by routing through a detour point on each side of the main route. Then it fetches hourly forecasts from Open-Meteo for a grid along the whole trip, in batches, and caches them."
 
-## 1:30 – 2:45 · Routes, checkpoints, recommendation
+> "Everything you'll see next, including the slider, the departure grid and the load table, comes from that one response. Nothing else is fetched."
 
-- Point at the three routes and the colored checkpoints.
-- Hover a checkpoint: ETA, wind with gusts, rain, snow, and what drove the level.
-- Read the recommendation sentence aloud.
+## 1:20 – 2:50 · Routes, checkpoints, recommendation
 
-> "The ranking follows the brief: fewest No Travel miles, then Severe miles, then High miles, then average risk, then travel time. The sentence names the rule that decided it."
+- Point at the three routes and the summary label on each one.
 
-- Click the route cards to select routes. Point at the miles-by-level bar on each card.
+> "Each route is labelled on the map with distance, drive time, arrival time, miles at each risk level, and its worst weather: peak wind with gusts, plus rain and snow if there is any."
 
-## 2:45 – 4:00 · Heatmap and Ghost Truck
+- Hover two or three checkpoints, including a yellow or orange one if there is one.
 
-- Press **Play** on the slider, then scrub by hand.
+> "A checkpoint goes every 25 miles here. Each ETA comes from the router's own time for each road section, so slow city streets and fast interstates are both accounted for. The weather is the forecast at that ETA, interpolated from the four grid points around the checkpoint. The tooltip shows sustained wind, gusts, rain and snow, what set the level, and whether the load rule raised it."
 
-> "The heatmap is risk over the whole corridor, hour by hour, for 48 hours. All 49 hourly frames arrived with the plan, and the slider blends between hours on the GPU, so it never waits on the network."
+- Read the recommendation box aloud. Point at the cards.
 
-> "The trucks show where each route's truck will be at that hour. You can watch a truck meet a storm, or slip past it. The strip below shows the same thing by mile. Hovering it highlights the checkpoint on the map."
+> "The ranking follows the brief: fewest Severe miles, then High miles, then lowest average risk, then shortest time. I put No Travel miles ahead of all of those, because No Travel is worse than Severe. The sentence names the rule that decided each comparison, so the pick is never a black box."
 
-## 4:00 – 5:15 · Storm Dodger
+- **If the routes show Severe 0 and High 0:**
 
-- Scroll to **Storm Dodger** and read the reason.
-- Click a later cell on a stormy route.
+> "Today is fairly calm. High needs 35 mile-an-hour sustained wind or a quarter inch of rain an hour, so all three routes show zero Severe and High miles. That's why I also show Moderate miles and the peak readings: this route peaks at about 31 mph, just under the High line. Here the tie is broken by average risk, then by time."
 
-> "This grid is every route times every departure hour for the next 24 hours, ranked with the same rules. Waiting counts as travel time, so a later departure only wins if it really avoids weather. Clicking a cell replays that departure: the trucks start later and the checkpoints recolor for that departure."
+## 2:50 – 4:10 · Heatmap and Ghost Truck
 
-- Click "Back to the requested departure".
+- Press **Play**, let it run a few seconds, then drag the slider by hand.
 
-## 5:15 – 6:00 · Load what-if
+> "This is the weather heatmap along the trip corridor, for the next 48 hours. All 49 hourly frames came with the plan, and the slider blends between neighbouring hours, so it moves smoothly with no loading. The heatmap is drawn on the GPU with deck.gl, and each slider move costs only a few milliseconds of JavaScript."
 
-> "The load rules only change at 30,000 and 40,000 pounds, so three brackets cover every weight exactly. This table shows when the load is what makes a route unsafe. For example, 47 mph wind is Severe for a light truck but No Travel above 30,000 pounds."
+> "The arrows are what I call Ghost Trucks. Each one sits where that route's truck will be at the slider's hour. So you can literally watch whether a truck drives into a band of weather or gets past it first."
 
-## 6:00 – 7:15 · Code tour
+- Hover the risk strip under the map.
 
-- `backend/planner/risk.py`: thresholds, edge-case decisions in the docstring, load rules, ranking key.
-- `backend/planner/geo.py`: ETAs from per-section router times; checkpoints whose miles add up exactly.
-- `backend/planner/planner.py`: one pass, then the recommendation, Storm Dodger, load brackets and heatmap frames.
-- `frontend/src/components/MapView.tsx`: static layers versus time-dependent layers, which is why scrubbing stays smooth.
-- Tests: `pytest` (72 backend tests, including every band edge and load rule) and `vitest`.
+> "This strip shows each route's risk by mile, with the truck's position as a marker. Hovering a segment highlights that checkpoint on the map."
 
-## 7:15 – 7:45 · Trade-offs and next steps
+## 4:10 – 5:20 · Storm Dodger
 
-> "Next steps: driver hours of service in the ETAs, ensemble forecasts to show uncertainty, and a paid routing key so the public server's rate limits don't apply. Thanks for watching."
+- Scroll the left panel to **Storm Dodger** and read its sentence.
+
+> "Dispatchers don't only choose a road, they also choose when to leave. Storm Dodger scores every route at every departure hour over the next 24 hours, with the same ranking rules. Waiting counts as travel time, so a later departure only wins if it really avoids weather. The star marks the best option."
+
+- Click a later cell, ideally one where a red or yellow route turns green.
+
+> "If I click a cell, the map replays that departure. The trucks start later, and the checkpoints and strip recolor to show the risk at those new arrival times."
+
+- Click **Back to the requested departure**.
+
+## 5:20 – 6:00 · Load what-if
+
+> "The load rules only change at 30,000 and 40,000 pounds. Above 30,000, wind of 45 to 54 mph becomes No Travel. Above 40,000, wind of 35 to 44 mph becomes Severe. So three brackets cover every possible weight exactly. This table shows each route's worst level in each bracket, and which route wins. It tells a dispatcher whether the load itself is what makes a route unsafe."
+
+## 6:00 – 7:15 · Code tour (GitHub tab)
+
+- `backend/planner/risk.py`
+
+> "All the rules live in one pure module with no I/O. The brief's table shares edge values between bands, like 0.25 inches of rain. Every band includes its lower edge, so a value on an edge counts as the more dangerous band. No Travel uses the strict 'greater than' the brief wrote. Sustained wind sets the level, and gusts are shown for context. The ranking key implements the preference order directly."
+
+- `backend/planner/geo.py`
+
+> "This builds a timed route line from the router's per-section times. Checkpoints each cover half the distance to their neighbours, so their miles add up exactly to the route length. That's what makes 'Severe miles' exact."
+
+- `backend/planner/planner.py` and `weather.py`
+
+> "Weather comes from one grid shared by the heatmap and the checkpoints. That keeps each plan to about 200 forecast locations, within Open-Meteo's free limits. I found that limit the hard way when the first version hit it on the hosted server."
+
+- `frontend/src/components/MapView.tsx`
+
+> "On the frontend, map layers are split into static ones and time-dependent ones. Moving the slider only rebuilds the heatmap weights and three truck positions."
+
+> "There are 73 backend tests, covering every band edge, the load rules, the ranking, the timing and the API, plus frontend tests for the timeline math."
+
+## 7:15 – 7:45 · Limits and close
+
+> "Known limits: ETAs don't yet include driver hours-of-service breaks, so on trips over 11 hours, real arrivals would be later. The forecast is a single model run, so there's no uncertainty shown. And it runs on free public services, so a burst of new trips can hit their rate limits. The app says so when that happens. Those are my next steps. The README documents every rule decision. Thanks for watching."
