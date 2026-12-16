@@ -95,6 +95,20 @@ def _parse(item: dict) -> HourlySeries:
     )
 
 
+def _rate_limit_message(resp: requests.Response) -> str:
+    """Open-Meteo names the limit it hit (minutely, hourly or daily) in "reason"."""
+    try:
+        reason = str(resp.json().get("reason", ""))
+    except ValueError:
+        reason = ""
+    log.warning("Open-Meteo rate limit: %s", reason)
+    if "daily" in reason.lower():
+        return "Weather service daily limit reached; try again tomorrow"
+    if "hourly" in reason.lower():
+        return "Weather service hourly limit reached; try again later"
+    return "Weather service rate limit reached; try again in a minute"
+
+
 def _fetch_batch(points: list[LatLon], hours: int) -> list[HourlySeries]:
     params = {
         "latitude": ",".join(f"{p[0]:.4f}" for p in points),
@@ -116,7 +130,7 @@ def _fetch_batch(points: list[LatLon], hours: int) -> list[HourlySeries]:
     except requests.RequestException as exc:
         raise WeatherError(f"Weather service unreachable: {exc.__class__.__name__}") from exc
     if resp.status_code == 429:
-        raise WeatherError("Weather service rate limit reached; try again in a minute")
+        raise WeatherError(_rate_limit_message(resp))
     if resp.status_code >= 400:
         raise WeatherError(f"Weather service error (HTTP {resp.status_code})")
     data = resp.json()
