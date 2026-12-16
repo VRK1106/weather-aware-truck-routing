@@ -109,6 +109,9 @@ VALHALLA_URL = os.environ.get("VALHALLA_URL", "https://valhalla1.openstreetmap.d
 STADIA_API_KEY = os.environ.get("STADIA_API_KEY", "")
 OPEN_METEO_URL = os.environ.get("OPEN_METEO_URL", "https://api.open-meteo.com/v1/forecast")
 PHOTON_URL = os.environ.get("PHOTON_URL", "https://photon.komoot.io/api/")
+OPEN_METEO_GEOCODING_URL = os.environ.get(
+    "OPEN_METEO_GEOCODING_URL", "https://geocoding-api.open-meteo.com/v1/search"
+)
 HTTP_USER_AGENT = "weather-aware-truck-routing/1.0"
 
 LOGGING = {

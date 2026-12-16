@@ -87,7 +87,7 @@ all run on that response; nothing else is fetched.
 - Open-Meteo's free tier counts every location as a call (600 a minute, 10,000 a day). So weather is fetched only on the corridor grid, at most 200 points per plan, never once per checkpoint.
 - Up to 100 locations go in one request, and each grid point's forecast is cached for the current hour, so repeating a nearby trip costs nothing.
 - Plans are limited to 20 per minute per IP.
-- Place search uses Photon (OpenStreetMap) through the backend, with results cached.
+- Place search uses Photon (OpenStreetMap) through the backend, with results cached. If Photon fails, it falls back to Open-Meteo geocoding, which knows towns and cities but not street addresses.
 
 ## API
 
