@@ -1,4 +1,4 @@
-import type { Level } from './types'
+import type { Level, RoutePeaks } from './types'
 
 export const LEVELS: Level[] = ['LOW', 'MODERATE', 'HIGH', 'SEVERE', 'NO_TRAVEL']
 
@@ -50,3 +50,15 @@ export function fmtTime(ts: number): string {
 export const fmtMi = (mi: number) => `${mi.toLocaleString(undefined, { maximumFractionDigits: mi < 10 ? 1 : 0 })} mi`
 
 export const routeLetter = (i: number) => String.fromCharCode(65 + i)
+
+/**
+ * Short text for a route's worst weather, e.g. "peak wind 31 mph (gusts 44)
+ * · rain 0.12 in/hr". Rain and snow appear only when the route has any.
+ */
+export function fmtPeaks(p: RoutePeaks): string {
+  const parts: string[] = []
+  if (p.wind_mph) parts.push(`peak wind ${Math.round(p.wind_mph.value)} mph${p.gust_mph ? ` (gusts ${Math.round(p.gust_mph.value)})` : ''}`)
+  if (p.rain_in_hr && p.rain_in_hr.value >= 0.01) parts.push(`rain ${p.rain_in_hr.value.toFixed(2)} in/hr`)
+  if (p.snow_in_hr && p.snow_in_hr.value >= 0.01) parts.push(`snow ${p.snow_in_hr.value.toFixed(2)} in/hr`)
+  return parts.length ? parts.join(' · ') : 'no forecast'
+}

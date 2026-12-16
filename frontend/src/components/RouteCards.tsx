@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { Plan } from '../lib/types'
-import { LEVELS, LEVEL_COLOR, LEVEL_LABEL, ROUTE_COLOR, fmtHours, fmtMi, rgb } from '../lib/format'
+import { LEVELS, LEVEL_COLOR, LEVEL_LABEL, ROUTE_COLOR, fmtHours, fmtMi, fmtPeaks, rgb } from '../lib/format'
 
 interface Props {
   plan: Plan
@@ -50,7 +50,11 @@ function RouteCardsPanel({ plan, selected, onSelect }: Props) {
             <div className="route-card-risk">
               <span className={s.severe_mi ? 'hot' : ''}>Severe {fmtMi(s.severe_mi)}</span>
               <span className={s.high_mi ? 'warm' : ''}>High {fmtMi(s.high_mi)}</span>
+              <span className={s.moderate_mi ? 'mild' : ''}>Moderate {fmtMi(s.moderate_mi)}</span>
               {s.no_travel_mi > 0 && <span className="danger-text">No Travel {fmtMi(s.no_travel_mi)}</span>}
+            </div>
+            <div className="route-card-peaks" title="Worst forecast reading at any checkpoint, at the truck's arrival time">
+              {fmtPeaks(r.peaks)}
             </div>
           </button>
         )

@@ -16,9 +16,20 @@ export interface RouteSummary {
   no_travel_mi: number
   severe_mi: number
   high_mi: number
+  moderate_mi: number
   unknown_mi: number
   avg_risk: number
   max_level: Level
+}
+
+/** Worst reading of one weather factor along a route and the mile it occurs at. */
+export type Peak = { value: number; mile: number } | null
+
+export interface RoutePeaks {
+  wind_mph: Peak
+  gust_mph: Peak
+  rain_in_hr: Peak
+  snow_in_hr: Peak
 }
 
 export interface Checkpoint {
@@ -42,6 +53,7 @@ export interface PlanRoute {
   name: string
   source: 'primary' | 'alternate' | 'detour'
   summary: RouteSummary
+  peaks: RoutePeaks
   path: [number, number][] // [lon, lat]
   path_drive_h: number[] // drive hours at each path vertex
   checkpoints: Checkpoint[]

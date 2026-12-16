@@ -186,6 +186,10 @@ class RouteSummary:
     def high_mi(self) -> float:
         return self.miles_by_level.get(Level.HIGH.name, 0.0)
 
+    @property
+    def moderate_mi(self) -> float:
+        return self.miles_by_level.get(Level.MODERATE.name, 0.0)
+
     def to_dict(self) -> dict:
         return {
             "distance_mi": round(self.distance_mi, 1),
@@ -194,6 +198,7 @@ class RouteSummary:
             "no_travel_mi": round(self.no_travel_mi, 1),
             "severe_mi": round(self.severe_mi, 1),
             "high_mi": round(self.high_mi, 1),
+            "moderate_mi": round(self.moderate_mi, 1),
             "unknown_mi": round(self.unknown_mi, 1),
             "avg_risk": round(self.avg_risk, 3),
             "max_level": self.max_level.name,

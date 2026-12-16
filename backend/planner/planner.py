@@ -187,10 +187,30 @@ def _route_payload(name: str, route: Route, summary: RouteSummary, scored, depar
         "name": name,
         "source": route.source,
         "summary": summary.to_dict(),
+        "peaks": _peaks(scored),
         "path": [[round(lon, 5), round(lat, 5)] for lat, lon in drawn.points],
         "path_drive_h": [round(s / HOUR_S, 4) for s in drawn.seconds],
         "checkpoints": cps,
     }
+
+
+def _peaks(scored) -> dict:
+    """Worst reading of each weather factor along a route, with its mile.
+
+    Calm routes show 0 Severe and 0 High miles; the peaks show how close
+    they came to the thresholds (e.g. "peak wind 31 mph at mile 240").
+    """
+    out = {}
+    for field, unit in (("wind_mph", "mph"), ("gust_mph", "mph"), ("rain_in_hr", "in/hr"), ("snow_in_hr", "in/hr")):
+        best = None
+        for cp, weather, _ in scored:
+            if weather is None:
+                continue
+            value = getattr(weather, field)
+            if best is None or value > best[0]:
+                best = (value, cp.mile)
+        out[field] = None if best is None else {"value": round(best[0], 3 if unit == "in/hr" else 1), "mile": round(best[1])}
+    return out
 
 
 def build_plan(req: TripRequest) -> dict:

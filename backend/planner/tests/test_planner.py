@@ -190,3 +190,14 @@ def test_api_plan_is_rate_limited(fake_world, monkeypatch):
     assert _post(_body()).status_code == 200
     assert _post(_body()).status_code == 429
     cache.clear()
+
+
+def test_route_peaks_and_moderate_miles(fake_world):
+    plan = planner_mod.build_plan(_req())
+    route_a, route_b = plan["routes"][0], plan["routes"][1]
+    # Route A's storm (50 mph) is its peak wind, at the start of the trip.
+    assert route_a["peaks"]["wind_mph"]["value"] == pytest.approx(50.0)
+    assert route_a["peaks"]["wind_mph"]["mile"] == 0
+    assert route_b["peaks"]["wind_mph"]["value"] == pytest.approx(5.0)
+    assert route_b["peaks"]["rain_in_hr"]["value"] == 0
+    assert "moderate_mi" in route_a["summary"]
